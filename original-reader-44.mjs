@@ -1,0 +1,106 @@
+
+const $=id=>document.getElementById(id);
+const norm=t=>String(t).normalize('NFKC').toLowerCase().replace(/[‐‑–—]/g,'-').replace(/\s+/g,' ').trim();
+const clean=t=>norm(t).replace(/^\d+(?:\.[0-9a-z]+)*\.?\s+/,'').replace(/^table\s+\d+(?:\.\d+)?\s*:\s*/,'');
+const sectionNumber=s=>String(s).trim().match(/^(\d+(?:\.[0-9a-z]+)+)\.?(?:\s+|$)/i)?.[1]||null;
+function childOf(n,base){return n.startsWith(base+'.')}
+function findBoundary(entries,start){
+ if(!start.num)return null;
+ return entries.find(e=>(e.p>start.p||e.p===start.p&&e.y>start.y+4)&&e.num&&e.num!==start.num&&!childOf(e.num,start.num)&&!e.toc)||null;
+}
+function findCandidate(entries,target){
+ const q=clean(target.phrase),num=sectionNumber(target.phrase);
+ if(!q)return [];
+ return entries.filter(e=>!e.toc&&(clean(e.text)===q||clean(e.text).startsWith(q+' '))&&(!num||e.num===num)).sort((a,b)=>b.conf-a.conf||a.p-b.p||a.y-b.y);
+}
+function makeEntries(items,p,view){
+ const lines=[];
+ for(const item of items){if(typeof item.str!=='string'||!item.str.trim())continue;
+  const point=view.convertToViewportPoint(item.transform[4],item.transform[5]);
+  const height=Math.max(5,Math.abs(item.height||item.transform[3]||10));
+  let row=lines.find(l=>Math.abs(l.base-point[1])<=Math.max(2,height*.23));
+  if(!row){row={base:point[1],parts:[],height:0};lines.push(row)}
+  row.parts.push({text:item.str,x:point[0],font:String(item.fontName||'')});row.height=Math.max(row.height,height);
+ }
+ lines.sort((a,b)=>a.base-b.base);
+ const out=lines.map(l=>{const text=l.parts.sort((a,b)=>a.x-b.x).map(q=>q.text.trim()).join(' ').replace(/\s+/g,' ').trim();return {p,y:Math.max(0,l.base-l.height*1.25),bottom:Math.min(view.height,l.base+l.height*.4),text,num:sectionNumber(text),height:l.height,x:l.parts[0]?.x||0}});
+ const numbered=out.filter(l=>l.num);
+ const toc=numbered.length>=5&&numbered.filter(l=>/\.{2,}\s*\d+$|\s\d{1,4}$/.test(l.text)).length>=Math.ceil(numbered.length*.55);
+ for(const l of out){l.toc=toc||/\.{3,}\s*\d+$/.test(l.text);l.conf=(l.num?3:0)+(l.height>=10?1:0); }
+ // PDF text extraction can split a heading across two or three consecutive lines.
+ for(let i=0;i<out.length;i++){const line=out[i];if(line.toc)continue;
+  let text=line.text;
+  for(let j=i+1;j<Math.min(out.length,i+3);j++){const next=out[j],prev=out[j-1];if(next.num||next.toc||next.y-prev.y>Math.max(line.height*2.4,24)||next.x<line.x-20)break;text+=' '+next.text;out[i].joined=text;
+  }
+ }
+ return out;
+}
+const topicId=location.hash.slice(1),term=MED_TERMS.find(t=>t.id===topicId),fu=REFERENCE_FU.find(t=>t.id===topicId);
+$('title').textContent=term?.title||fu?.name||'Connect original EAU guideline';
+$('notes').href='reference-44.html'+(topicId?'#'+topicId:'');
+function targets(){
+ if(term)return term.refs.map(r=>({label:r.label,phrase:r.phrase,source:r.url}));
+ if(fu){const k=fu.k,n=fu.name;const phrase=k==='renal'?'Table 9.1: Proposed follow-up schedule following treatment for localised RCC':k==='testis'?(n.startsWith('Stage I seminoma')?'Table 8: Recommended minimal follow-up for seminoma clinical stage I':n.startsWith('Stage I nonseminoma')?'Table 9: Recommended minimal follow-up for non-seminoma clinical stage I':'Table 10: Recommended minimal follow-up after adjuvant treatment or complete remission'):k==='bladder'?(fu.url.includes('nmibc')?'Table 8.2: Proposed follow-up schedule based on patient':n.includes('trimodality')?'7.3. Follow-up after trimodality therapy':'7.2. Follow-up after radical cystectomy'):n.includes('Active surveillance')?'6.2.1.c. Summary of evidence and recommendations for active surveillance strategy':n.includes('androgen')?'7.4.6. Recommendations for follow-up during hormonal treatment':'7.3.3.a. Prostate-specific antigen monitoring';return [{label:n,phrase,source:fu.url}]}
+ return [];
+}
+let db,doc,entries=[],generation=0,zoom=1,library,currentBlob,saveEnabled=false,range=null;
+const show=id=>$(id).hidden=false,hide=id=>$(id).hidden=true;
+function status(s){$('status').textContent=s;show('loading')}
+function openDB(){return new Promise((resolve,reject)=>{const r=indexedDB.open('uroonco-original-pdf-v1',1);r.onupgradeneeded=()=>r.result.createObjectStore('files');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
+function get(k){return new Promise((resolve,reject)=>{const r=db.transaction('files').objectStore('files').get(k);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
+function put(k,v){return new Promise((resolve,reject)=>{const t=db.transaction('files','readwrite');t.objectStore('files').put(v,k);t.oncomplete=resolve;t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error)})}
+function del(k){return new Promise((resolve,reject)=>{const t=db.transaction('files','readwrite');t.objectStore('files').delete(k);t.oncomplete=resolve;t.onerror=()=>reject(t.error)})}
+async function lib(){if(!library){library=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.mjs');library.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.mjs'}return library}
+async function index(d,g){
+ const a=[];$('progress').max=d.numPages;show('progress');
+ for(let i=1;i<=d.numPages;i++){if(g!==generation)return null;const p=await d.getPage(i);const content=await p.getTextContent();const view=p.getViewport({scale:1});const rows=makeEntries(content.items,i,view);
+ // Persist only numbered headings, table captions, and lines matching known source phrases.
+ const known=MED_TERMS.flatMap(t=>t.refs.map(r=>clean(r.phrase))).concat(targets().map(t=>clean(t.phrase)));
+ for(const r of rows){if(r.num||/^table\s+\d/i.test(r.text)||known.some(q=>q.length>12&&(clean(r.text).includes(q)||clean(r.joined||'').includes(q))))a.push(r)}
+ p.cleanup();$('progress').value=i;if(i%10===0||i===d.numPages)status('Preparing your personal reference · '+i+' / '+d.numPages+' pages (first use only)');
+ }
+ hide('progress');return a;
+}
+function candidates(target){
+ const rows=entries.map(e=>({...e,text:e.text}));let a=findCandidate(rows,target);
+ if(!a.length){a=findCandidate(rows.filter(e=>e.joined).map(e=>({...e,text:e.joined})),target)}
+ return a;
+}
+function fail(message,options=[]){hide('loading');hide('reader');show('fallback');$('failure').textContent=message;const box=$('alternatives');box.replaceChildren();for(const o of options){const b=document.createElement('button');b.type='button';b.textContent=o.label;b.onclick=o.action;b.style.margin='6px';box.append(b)}}
+async function openTopic(target,selected=null){
+ const matches=candidates(target);
+ if(!selected&&!matches.length){fail('The exact heading is not present in this PDF edition. No original text has been substituted.',targets().filter(t=>t.phrase!==target.phrase).map(t=>({label:t.label,action:()=>openTopic(t)})));return}
+ const chosen=selected||matches[0];
+ if(!selected&&matches.length>1){const distinct=matches.filter((v,i)=>i===0||v.p!==matches[0].p||Math.abs(v.y-matches[0].y)>8);if(distinct.length>1){fail('More than one body heading matches. The reader cannot safely distinguish them.',distinct.slice(0,8).map(v=>({label:'PDF page '+v.p+' · '+v.text,action:()=>openTopic(target,v)})));return}}
+ const end=findBoundary(entries,chosen);
+ if(!end){fail('The exact end of this section could not be established. A truncated extract would be misleading.',[{label:'Read original page at this heading',action:()=>renderRange(chosen,null,target,true)},...targets().filter(t=>t.phrase!==target.phrase).map(t=>({label:t.label,action:()=>openTopic(t)}))]);return}
+ if(end.p-chosen.p>30){fail('The heading boundary spans an unusually long range and could not be safely verified.',[{label:'Read original page at heading',action:()=>renderRange(chosen,null,target,true)}]);return}
+ await renderRange(chosen,end,target,false);
+}
+async function renderRange(start,end,target,partial){
+ const g=generation;range={start,end,target,partial};hide('fallback');hide('setup');show('reader');status('Opening original passage…');$('sourceLabel').textContent=target.label+' · PDF page '+start.p+(end&&end.p!==start.p?'–'+end.p:'');$('endnote').textContent=partial?'One original page only. Exact section end is not established.':'Original PDF extract · automatically bounded by the next section heading. Verify original document layout if a table crosses a boundary.';
+ const box=$('pages');box.replaceChildren();const last=end?end.p:start.p;
+ try{for(let i=start.p;i<=last;i++){if(g!==generation)return;const pdfPage=await doc.getPage(i),base=pdfPage.getViewport({scale:1}),scale=Math.min(2.3,Math.max(1.7,1300/base.width)),view=pdfPage.getViewport({scale});
+ const lo=i===start.p?Math.max(0,Math.floor((start.y-3)*scale)):0,hi=end&&i===end.p?Math.min(Math.ceil(view.height),Math.max(0,Math.floor((end.y-3)*scale))):Math.ceil(view.height);
+ if(hi<=lo){pdfPage.cleanup();continue}
+ const raw=document.createElement('canvas');raw.width=Math.ceil(view.width);raw.height=Math.ceil(view.height);await pdfPage.render({canvasContext:raw.getContext('2d'),viewport:view}).promise;if(g!==generation)return;
+ const canvas=document.createElement('canvas');canvas.width=raw.width;canvas.height=hi-lo;canvas.getContext('2d').drawImage(raw,0,lo,raw.width,hi-lo,0,0,canvas.width,canvas.height);raw.width=raw.height=0;const holder=document.createElement('div');holder.className='canvas-holder';canvas.style.width=(zoom*100)+'%';holder.append(canvas);box.append(holder);pdfPage.cleanup();}
+ hide('loading');window.scrollTo(0,0);
+ }catch(e){fail('The original PDF page could not be rendered. '+String(e.message||e))}
+}
+function adjust(d){zoom=Math.max(1,Math.min(2.5,zoom+d));$('zoomLabel').textContent=Math.round(zoom*100)+'%';$('pages').querySelectorAll('canvas').forEach(c=>c.style.width=(zoom*100)+'%')}
+$('plus').onclick=()=>adjust(.25);$('minus').onclick=()=>adjust(-.25);
+async function openFile(blob,name,replacement=false){
+ const g=++generation;hide('setup');hide('fallback');hide('reader');status('Opening '+name+'…');currentBlob=blob;
+ try{const pdf=await lib();const next=await pdf.getDocument({data:new Uint8Array(await blob.arrayBuffer()),isEvalSupported:false}).promise;if(g!==generation){await next.destroy();return}if(doc)await doc.destroy();doc=next;
+ const key='index44|'+(doc.fingerprints?.[0]||name+'|'+blob.size);let cached=null;if(db&&!replacement){try{cached=await get(key)}catch(e){}}
+ if(replacement&&db){try{await put('pdf',{blob,name})}catch(e){}}
+ entries=Array.isArray(cached)?cached:await index(doc,g);if(g!==generation||!entries)return;
+ if(db&&!cached){try{await put(key,entries)}catch(e){}}
+ const ts=targets();if(ts.length){await openTopic(ts[0]);}
+ else{hide('loading');show('fallback');$('failure').textContent='Your original PDF is ready. Open any clinical Reference; the corresponding passage will load automatically.';$('alternatives').replaceChildren();$('notes').textContent='Open reference index';}
+ }catch(e){hide('loading');show('setup');show('fallback');$('failure').textContent='Unable to open the PDF: '+String(e.message||e)}
+}
+for(const id of ['file','replace'])$(id).onchange=()=>{const f=$(id).files[0];if(f)openFile(f,f.name,true)};
+$('forget').onclick=async()=>{generation++;try{if(db){const t=db.transaction('files','readwrite');t.objectStore('files').clear()}if(doc)await doc.destroy()}catch(e){}doc=null;entries=[];hide('reader');hide('fallback');hide('loading');show('setup')};
+(async()=>{try{db=await openDB();const saved=await get('pdf');if(saved?.blob){await openFile(saved.blob,saved.name);return}}catch(e){}hide('loading');show('setup')})();
