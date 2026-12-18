@@ -1,0 +1,19 @@
+UroOnco Master 5.2 — final review edition
+18 December 2026
+Baseline 5.1: aa3ee4f6ccd785c76d636b4d6b7b432209b0e941
+
+Changes: exact Stage I vs II/III explanation gate; UTUC extended high-risk kidney-sparing follow-up; clear-cell metastatic RCC non-ICI alternatives and recommendation strength; UTUC post-treatment guards; original topic mapping verification; independent kidney/book logo and PWA icon; previous 5.1 preserved.
+
+Source checks: EAU UTUC follow-up §8.1, treatment §7.2.3; RCC §7.5.4.a. Original source links available within the app.
+
+Checks:
+- Five modules and 21 schedules
+- All schedule dates monotonic
+- High risk kidney-sparing extended interval
+- Stage IIA excludes Stage I discussion
+- Stage I seminoma retains discussion
+- ICI unsuitable selects non-ICI options
+- Manifest installation identity preserved
+- All original topic references resolve
+
+Scope: code and selected clinical pathways checked. Not a complete independent clinical audit, full real-device test, or guarantee of future availability. No patient-specific prescribing order sets. Rare scenarios and uncertain treatment selection require specialist review. User's original PDF remains local.

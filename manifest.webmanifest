@@ -1,23 +1,29 @@
 {
   "id": "./",
-  "name": "UroOnco Master \u2014 Review edition",
+  "name": "UroOnco Master — Consultant Reference",
   "short_name": "UroOnco",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "theme_color": "#142a40",
+  "theme_color": "#10293b",
   "background_color": "#eff4f6",
   "icons": [
     {
-      "src": "icon-192.png",
+      "src": "brand-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "icon-512.png",
+      "src": "brand-512.png",
       "sizes": "512x512",
       "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "brand.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
       "purpose": "any"
     }
   ]
