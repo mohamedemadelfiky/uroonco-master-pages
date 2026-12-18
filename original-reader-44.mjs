@@ -35,7 +35,7 @@ function makeEntries(items,p,view){
  }
  return out;
 }
-const topicId=location.hash.slice(1),term=MED_TERMS.find(t=>t.id===topicId),fu=REFERENCE_FU.find(t=>t.id===topicId);
+const [topicId,subId='0']=location.hash.slice(1).split('/'),term=MED_TERMS.find(t=>t.id===topicId),fu=REFERENCE_FU.find(t=>t.id===topicId);
 $('title').textContent=term?.title||fu?.name||'Connect original EAU guideline';
 $('notes').href='reference-44.html'+(topicId?'#'+topicId:'');
 function targets(){
@@ -55,7 +55,7 @@ async function index(d,g){
  const a=[];$('progress').max=d.numPages;show('progress');
  for(let i=1;i<=d.numPages;i++){if(g!==generation)return null;const p=await d.getPage(i);const content=await p.getTextContent();const view=p.getViewport({scale:1});const rows=makeEntries(content.items,i,view);
  // Persist only numbered headings, table captions, and lines matching known source phrases.
- const known=MED_TERMS.flatMap(t=>t.refs.map(r=>clean(r.phrase))).concat(targets().map(t=>clean(t.phrase)));
+ const known=MED_TERMS.flatMap(t=>t.refs.map(r=>clean(r.phrase))).concat(targets().map(t=>clean(t.phrase)),['prostate-specific antigen monitoring','follow-up after radical cystectomy','follow-up after trimodality therapy','follow-up during hormonal treatment','proposed follow-up schedule following treatment for localised rcc','recommended minimal follow-up for seminoma clinical stage i','recommended minimal follow-up for non-seminoma clinical stage i','recommended minimal follow-up after adjuvant treatment or complete remission','proposed follow-up schedule based on patient']);
  for(const r of rows){if(r.num||/^table\s+\d/i.test(r.text)||known.some(q=>q.length>12&&(clean(r.text).includes(q)||clean(r.joined||'').includes(q))))a.push(r)}
  p.cleanup();$('progress').value=i;if(i%10===0||i===d.numPages)status('Preparing your personal reference · '+i+' / '+d.numPages+' pages (first use only)');
  }
@@ -73,6 +73,7 @@ async function openTopic(target,selected=null){
  const chosen=selected||matches[0];
  if(!selected&&matches.length>1){const distinct=matches.filter((v,i)=>i===0||v.p!==matches[0].p||Math.abs(v.y-matches[0].y)>8);if(distinct.length>1){fail('More than one body heading matches. The reader cannot safely distinguish them.',distinct.slice(0,8).map(v=>({label:'PDF page '+v.p+' · '+v.text,action:()=>openTopic(target,v)})));return}}
  const end=findBoundary(entries,chosen);
+ if(!end&&/^table\s+\d/i.test(target.phrase)){await renderRange(chosen,null,target,true);return}
  if(!end){fail('The exact end of this section could not be established. A truncated extract would be misleading.',[{label:'Read original page at this heading',action:()=>renderRange(chosen,null,target,true)},...targets().filter(t=>t.phrase!==target.phrase).map(t=>({label:t.label,action:()=>openTopic(t)}))]);return}
  if(end.p-chosen.p>30){fail('The heading boundary spans an unusually long range and could not be safely verified.',[{label:'Read original page at heading',action:()=>renderRange(chosen,null,target,true)}]);return}
  await renderRange(chosen,end,target,false);
@@ -93,11 +94,11 @@ $('plus').onclick=()=>adjust(.25);$('minus').onclick=()=>adjust(-.25);
 async function openFile(blob,name,replacement=false){
  const g=++generation;hide('setup');hide('fallback');hide('reader');status('Opening '+name+'…');currentBlob=blob;
  try{const pdf=await lib();const next=await pdf.getDocument({data:new Uint8Array(await blob.arrayBuffer()),isEvalSupported:false}).promise;if(g!==generation){await next.destroy();return}if(doc)await doc.destroy();doc=next;
- const key='index44|'+(doc.fingerprints?.[0]||name+'|'+blob.size);let cached=null;if(db&&!replacement){try{cached=await get(key)}catch(e){}}
+ const key='index44b|'+(doc.fingerprints?.[0]||name+'|'+blob.size);let cached=null;if(db&&!replacement){try{cached=await get(key)}catch(e){}}
  if(replacement&&db){try{await put('pdf',{blob,name})}catch(e){}}
  entries=Array.isArray(cached)?cached:await index(doc,g);if(g!==generation||!entries)return;
  if(db&&!cached){try{await put(key,entries)}catch(e){}}
- const ts=targets();if(ts.length){await openTopic(ts[0]);}
+ const ts=targets();if(ts.length){const selected=ts[Number(subId)]||ts[0];$('title').textContent=selected.label;await openTopic(selected);}
  else{hide('loading');show('fallback');$('failure').textContent='Your original PDF is ready. Open any clinical Reference; the corresponding passage will load automatically.';$('alternatives').replaceChildren();$('notes').textContent='Open reference index';}
  }catch(e){hide('loading');show('setup');show('fallback');$('failure').textContent='Unable to open the PDF: '+String(e.message||e)}
 }
