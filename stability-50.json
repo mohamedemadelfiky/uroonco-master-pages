@@ -1,0 +1,28 @@
+{
+  "version": "5.0",
+  "baselineCommit": "0069587f5c836bc1ff7cfa961f44b752538024ec",
+  "baselineUrl": "https://mohamedemadelfiky.github.io/uroonco-master-pages/patient-49.html",
+  "changes": [
+    "Lazy per-page rendering with retry",
+    "Persist verified file hash with locally stored blob",
+    "Cache-first versioned assets and bounded entry fetch",
+    "Pinned PDF.js CDN fallback",
+    "Keep previous service-worker cache"
+  ],
+  "limitations": [
+    "No absolute hosting uptime guarantee",
+    "First successful PDF library fetch requires internet",
+    "Offline PDF worker availability is not guaranteed on every browser",
+    "Browser storage can be evicted",
+    "Actual phone performance has not been benchmarked",
+    "4.9 content and clinical engine remain unchanged"
+  ],
+  "checks": [
+    "reader syntax",
+    "medical syntax",
+    "patient syntax",
+    "sw syntax",
+    "BCG all seven source pages scheduled without omission",
+    "First rendered page shown immediately; retry and hash cache wired"
+  ]
+}
