@@ -1,0 +1,47 @@
+{
+  "source": "EAU 2026 Full Guidelines (Compiled by Dr. Fahad Mallick).pdf",
+  "bytes": 24410137,
+  "pages": 2225,
+  "sha256": "1f2478569f6a35d50c5ea6e67dfb429ef5cea38a7fc6c28e8c40653bc5cd9738",
+  "textExtractionPages": 2225,
+  "oncologyPageRanges": [
+    [
+      2,
+      126
+    ],
+    [
+      127,
+      214
+    ],
+    [
+      215,
+      312
+    ],
+    [
+      365,
+      631
+    ],
+    [
+      632,
+      687
+    ]
+  ],
+  "oncologyPagesExaminedForDrawings": 634,
+  "pagesWithMultipleHorizontalRules": 450,
+  "topics": 52,
+  "followupTopics": 15,
+  "sourceRanges": 122,
+  "actualTableSamples": [
+    64,
+    65,
+    80,
+    81,
+    147,
+    159,
+    161,
+    665,
+    666
+  ],
+  "scope": "Programmatic page text and drawing inspection; mapped section endpoints derived from actual PDF heading positions, selected sample table bounds extracted. Not a visual review of every page, not a clinical audit. No guideline text or PDF bytes published.",
+  "limitations": "Related-section selection is curated, not proof of every relevant statement anywhere in the guideline. Mobile rendering and every table still require real-device verification."
+}
