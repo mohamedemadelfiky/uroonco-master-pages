@@ -1,5 +1,5 @@
-const CACHE='uroonco-patient-50',PREVIOUS='uroonco-patient-49';
-const A=['./','./index.html','./patient-50.html','./patient-core-30.js','./patient-50.js','./medical-50.js','./reference-50.html','./original-50.html','./original-reader-50.mjs','./reference-data-42.js','./engine.js','./prognosis.js','./bladder.js','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
+const CACHE='uroonco-patient-51',PREVIOUS='uroonco-patient-50';
+const A=['./','./index.html','./patient-51.html','./patient-core-30.js','./patient-51.js','./medical-51.js','./reference-51.html','./original-51.html','./original-reader-51.mjs','./reference-data-51.js','./engine.js','./prognosis.js','./bladder.js','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 const CDN=['https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/','https://unpkg.com/pdfjs-dist@4.10.38/build/'];
 const allowedCDN=u=>CDN.some(base=>u===base+'pdf.mjs'||u===base+'pdf.worker.mjs');
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(A.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting())));
